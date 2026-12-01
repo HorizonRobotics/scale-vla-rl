@@ -24,13 +24,14 @@ from alf.algorithms.config import TrainerConfig
 from alf.algorithms.ppo_algorithm import PPOAlgorithm, PPOInfo
 from alf.algorithms.ppo_loss import PPOLoss
 from alf.algorithms.rl_algorithm import RLAlgorithm
-from alf.data_structures import AlgStep, TimeStep
+from alf.data_structures import AlgStep, Experience, TimeStep
 from alf.utils.dist_utils import DiagMultivariateNormal
 from alf.utils.per_process_context import PerProcessContext
 
 from src.algorithms.bridge_adapter import ManiSkillBridgeAdapter
 from src.algorithms.ppo_heads import ValueHead, LearnableFlowNoise
 from src.algorithms.openpi0_policy import RenOpenPi0Algorithm, get_train_param_config
+from src.algorithms.success_summarizer import SuccessSummarizer
 
 from ren_openpi0.model.kv_cache import KVCache
 
@@ -190,6 +191,13 @@ class RenOpenPi0PPOFlowAlgorithm(PPOAlgorithm):
                              optimizer=optimizer,
                              debug_summaries=debug_summaries,
                              name=name)
+
+        process_context = PerProcessContext()
+        # ALF records training summaries on rank 1 during DDP.
+        self._success_summarizer = None
+        if not process_context.is_distributed or process_context.ddp_rank == 1:
+            self._success_summarizer = SuccessSummarizer()
+        self._play_success_summarizer = None
 
         self._openpi0 = openpi0
         self._train_mode = train_mode
@@ -411,6 +419,25 @@ class RenOpenPi0PPOFlowAlgorithm(PPOAlgorithm):
 
     def rollout_step(self, time_step: TimeStep, _) -> AlgStep:
         return self._inference_step(time_step, mode="rollout")
+
+    def observe_for_metrics(self, time_step: TimeStep):
+        super().observe_for_metrics(time_step)
+        if self._success_summarizer is not None:
+            self._success_summarizer.observe(time_step)
+
+    def summarize_metrics(self):
+        super().summarize_metrics()
+        if (self._success_summarizer is not None
+                and alf.summary.should_record_summaries()):
+            self._success_summarizer.gen_summaries()
+
+    def summarize_play(self, experience: Experience, *args, **kwargs):
+        super().summarize_play(experience, *args, **kwargs)
+        if self._play_success_summarizer is None:
+            self._play_success_summarizer = SuccessSummarizer(record_videos=False)
+        tasks = self._play_success_summarizer.observe(experience.time_step)
+        if tasks:
+            self._play_success_summarizer.log_summaries(tasks)
 
     def preprocess_experience(self, time_step: TimeStep,
                               rollout_info: RenOpenPi0PPOFlowInfo, batch_info):
