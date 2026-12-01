@@ -58,10 +58,8 @@ The Docker guide shows how to mount the downloaded assets and run a training smo
 [![Parallel VLA reinforcement learning across generated 3D scenes](images/rl-training-example.gif)](https://horizonrobotics.github.io/gail/scale-vla-rl/videos/rl-training-example.gif)
 
 All experiments were trained on 8 GPUs. Set `CUDA_VISIBLE_DEVICES` to the eight device IDs allocated to your job. ALF launches one DDP worker per GPU. The `gsplat` import builds the CUDA extension before the workers start.
-You may have to edit the batch sizes / gradient accumulation settings in `embodied_gen_ppo_flow_conf.py` depending on your GPU's VRAM.
-Current settings are assuming at least 48GB per GPU.
 
-This command enables `torch.compile` and uses gradient checkpointing to reduce activation memory.
+The default LoRA configuration was tested on eight 32 GB RTX 5090 GPUs with a minibatch size of 6 per GPU and gradient checkpointing enabled. The command below also enables `torch.compile`.
 
 ```bash
 export CUDA_VISIBLE_DEVICES=0,1,2,3,4,5,6,7

@@ -50,9 +50,9 @@ assert train_mode in [
 assert randomize_camera_pose in ["easy", "hard"]
 
 if train_mode in ["lora_full", "lora_lm_action_head", "lora_full_action_head"]:
-    batch_size = 12
+    batch_size = 6
     utd_ratio = 1
-    num_grad_steps = 10
+    num_grad_steps = 20
 else:
     batch_size = 300
     utd_ratio = 16
