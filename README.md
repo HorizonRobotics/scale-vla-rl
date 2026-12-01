@@ -61,10 +61,15 @@ All experiments were trained on 8 GPUs. Set `CUDA_VISIBLE_DEVICES` to the eight 
 You may have to edit the batch sizes / gradient accumulation settings in `embodied_gen_ppo_flow_conf.py` depending on your GPU's VRAM.
 Current settings are assuming at least 48GB per GPU.
 
+This command enables `torch.compile` and uses gradient checkpointing to reduce activation memory.
+
 ```bash
 export CUDA_VISIBLE_DEVICES=0,1,2,3,4,5,6,7
 export CUBLAS_WORKSPACE_CONFIG=:4096:8
 export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
+compile_cache=$(mktemp -d)
+export TORCHINDUCTOR_CACHE_DIR="$compile_cache/inductor"
+export TRITON_CACHE_DIR="$compile_cache/triton"
 
 uv run python -c 'import gsplat.cuda._backend'
 uv run python -m alf.bin.train \
@@ -75,7 +80,9 @@ uv run python -m alf.bin.train \
   --conf_param=TrainerConfig.confirm_checkpoint_upon_crash=False \
   --root_dir=runs/ppo-flow \
   --conf=src/confs/embodied_gen_ppo_flow.py \
-  --conf_param=TrainerConfig.random_seed=1 \
+  --conf_param=_USER.torch_compile=True \
+  --conf_param=_USER.use_grad_checkpointing=True \
+  --conf_param=TrainerConfig.random_seed=0 \
   --conf_param=TrainerConfig.num_iterations=1000 \
   --conf_param=TrainerConfig.num_checkpoints=20
 ```
